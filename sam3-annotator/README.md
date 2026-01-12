@@ -95,7 +95,7 @@ cp .env.example .env
 
 编辑 `.env`，设置服务器地址：
 ```
-VITE_API_URL=http://YOUR_SERVER_PUBLIC_IP:8888
+VITE_API_URL=http://39.105.116.96:8888
 ```
 
 如果使用 SSH 隧道：
