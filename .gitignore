@@ -183,3 +183,5 @@ Thumbs.db
 *.gz
 *.bz2
 *.xz
+# Output directories
+data/output_*/

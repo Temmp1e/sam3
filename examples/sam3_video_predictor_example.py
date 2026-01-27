@@ -20,13 +20,13 @@
 # #   <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/>
 # # </a>
 
-# In[ ]:
+# In[1]:
 
 
 using_colab = False
 
 
-# In[ ]:
+# In[2]:
 
 
 if using_colab:
@@ -40,11 +40,11 @@ if using_colab:
     get_ipython().system("{sys.executable} -m pip install 'git+https://github.com/facebookresearch/sam3.git'")
 
 
-# In[ ]:
+# In[3]:
 
 
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "4"
+os.environ["CUDA_VISIBLE_DEVICES"] = "4, 5, 6, 7"
 get_ipython().system('nvidia-smi')
 
 
@@ -52,7 +52,7 @@ get_ipython().system('nvidia-smi')
 # 
 # In this example, we allow running inference either on a single GPU or multiple GPUs.
 
-# In[ ]:
+# In[4]:
 
 
 import os
@@ -67,7 +67,7 @@ sam3_root = os.path.join(os.path.dirname(sam3.__file__), "..")
 gpus_to_use = [torch.cuda.current_device()]
 
 
-# In[ ]:
+# In[5]:
 
 
 get_ipython().run_line_magic('env', 'HF_ENDPOINT=https://hf-mirror.com')
@@ -77,7 +77,7 @@ import os
 print(os.environ.get("HF_ENDPOINT"))
 
 
-# In[ ]:
+# In[7]:
 
 
 from sam3.model_builder import build_sam3_video_predictor
@@ -86,13 +86,13 @@ CKPT = "/root/.cache/huggingface/hub/models--facebook--sam3/snapshots/3c879f3982
 
 predictor = build_sam3_video_predictor(
     checkpoint_path=CKPT,
-    gpus_to_use=[0]
+    gpus_to_use=gpus_to_use
 )
 
 
 # #### Inference and visualization utils
 
-# In[ ]:
+# In[8]:
 
 
 import glob
@@ -155,14 +155,14 @@ def abs_to_rel_coords(coords, IMG_WIDTH, IMG_HEIGHT, coord_type="point"):
 # ```
 # where `-q:v` generates high-quality JPEG frames and `-start_number 0` asks ffmpeg to start the JPEG file from `00000.jpg`.
 
-# In[ ]:
+# In[9]:
 
 
 # "video_path" needs to be either a JPEG folder or a MP4 video file
-video_path = f"{sam3_root}/assets/videos/Video.mp4"
+video_path = f"{sam3_root}/data/detection_datasets/images"
 
 
-# In[ ]:
+# In[10]:
 
 
 # load "video_frames_for_vis" for visualization purposes (they are not used by the model)
@@ -197,7 +197,7 @@ else:
 # 
 # During initialization, it loads all the video frames and stores their pixels in the session state.
 
-# In[ ]:
+# In[11]:
 
 
 response = predictor.handle_request(
@@ -217,7 +217,7 @@ session_id = response["session_id"]
 # 
 # Note that the first call might be slower due to setting up buffers. **You can rerun all the cells below when measuring speed.**
 
-# In[ ]:
+# In[12]:
 
 
 # note: in case you already ran one text prompt and now want to switch to another text prompt
@@ -230,10 +230,10 @@ _ = predictor.handle_request(
 )
 
 
-# In[ ]:
+# In[13]:
 
 
-prompt_text_str = "sidewalk edge and road curb"
+prompt_text_str = "curb"
 frame_idx = 0  # add a text prompt on frame 0
 response = predictor.handle_request(
     request=dict(
@@ -255,7 +255,7 @@ visualize_formatted_frame_output(
 )
 
 
-# In[ ]:
+# In[14]:
 
 
 # now we propagate the outputs from frame 0 to the end of the video and collect all outputs
@@ -282,7 +282,7 @@ for frame_idx in range(0, len(outputs_per_frame), vis_frame_stride):
 # 
 # As an example, let's remove object 2 (which is the dancer in the front).
 
-# In[ ]:
+# In[23]:
 
 
 # we pick id 2, which is the dancer in the front
@@ -296,7 +296,7 @@ response = predictor.handle_request(
 )
 
 
-# In[ ]:
+# In[35]:
 
 
 # now we propagate the outputs from frame 0 to the end of the video and collect all outputs
@@ -323,7 +323,7 @@ for frame_idx in range(0, len(outputs_per_frame), vis_frame_stride):
 # 
 # Assuming that we've changed our mind, and now that we want to add back the dancer in the front (whom we just removed in the step above). We can use interactive clicks to add her back.
 
-# In[ ]:
+# In[29]:
 
 
 sample_img = Image.fromarray(load_frame(video_frames_for_vis[0]))
@@ -331,7 +331,7 @@ sample_img = Image.fromarray(load_frame(video_frames_for_vis[0]))
 IMG_WIDTH, IMG_HEIGHT = sample_img.size
 
 
-# In[ ]:
+# In[30]:
 
 
 # let's add back the dancer via point prompts.
@@ -348,7 +348,7 @@ points_abs = np.array(
 labels = np.array([1])
 
 
-# In[ ]:
+# In[31]:
 
 
 # convert points and labels to tensors; also convert to relative coordinates
@@ -382,7 +382,7 @@ visualize_formatted_frame_output(
 )
 
 
-# In[ ]:
+# In[17]:
 
 
 # now we propagate the outputs from frame 0 to the end of the video and collect all outputs
@@ -484,13 +484,60 @@ for frame_idx in range(0, len(outputs_per_frame), vis_frame_stride):
     )
 
 
+# ### 保存视频推理结果
+
+# In[21]:
+
+
+outputs_per_frame = propagate_in_video(predictor, session_id)
+
+# 保存视频
+from sam3.visualization_utils import save_masklet_video
+
+save_masklet_video(
+    video_frames=video_frames_for_vis,
+    outputs=outputs_per_frame,
+    out_path="output_segmentation.mp4",
+    alpha=0.5,
+    fps=30
+)
+
+
+# ### 保存图片推理结果
+
+# In[ ]:
+
+
+import os
+from sam3.visualization_utils import save_masklet_image
+
+# 创建输出文件夹
+output_dir = "output_frames"
+os.makedirs(output_dir, exist_ok=True)
+
+# 逐帧保存
+for frame_idx in sorted(outputs_per_frame.keys()):
+    frame = video_frames_for_vis[frame_idx]
+    frame_outputs = outputs_per_frame[frame_idx]
+    out_path = os.path.join(output_dir, f"{frame_idx:06d}.png")  # 或 .jpg
+    save_masklet_image(
+        frame=frame,
+        outputs=frame_outputs,
+        out_path=out_path,
+        alpha=0.5,
+        frame_idx=frame_idx
+    )
+
+print(f"所有帧已保存到: {output_dir}")
+
+
 # ### Close session
 # 
 # Each session is tied to a single video. We can close the session after inference to free up its resources.
 # 
 # (Then, you may start a new session on another video.)
 
-# In[ ]:
+# In[37]:
 
 
 # finally, close the inference session to free its GPU resources
@@ -507,7 +554,7 @@ _ = predictor.handle_request(
 # 
 # After all inference is done, we can shutdown the predictor to free up the multi-GPU process group.
 
-# In[ ]:
+# In[38]:
 
 
 # after all inference is done, we can shutdown the predictor
